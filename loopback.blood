@@ -7,6 +7,30 @@ pub layer TestRoots(path: str): std.sys.TlsRoots needs { std.sys.Fs } {
     }
 }
 
+/// Like TestRoots, but trust a single test CA in addition to the system roots.
+/// Provide only under Loopback, never for connections to other machines.
+pub layer ExtraTestRoot(path: str): std.sys.TlsRoots needs { std.sys.Fs, std.sys.TlsRoots } {
+    fn system_roots() -> std.sys.RootSource fails { std.sys.IoError } {
+        let extra = std.sys.Fs.read_regular_bounded(path, 16384)?
+        let invalid = std.sys.IoError { kind: .Invalid, path: path.clone() }
+        let text = extra.to_str() ?? fail invalid
+        let body = text.trim().strip_prefix("-----BEGIN CERTIFICATE-----") ?? fail invalid
+        let encoded = body.strip_suffix("-----END CERTIFICATE-----") ?? fail invalid
+        let cert = std.enc.base64_decode_vec(encoded.replace("\r", "").replace("\n", ""), .Standard) ?? fail invalid
+        match move std.sys.TlsRoots.system_roots()? {
+            .Pem { bytes } => {
+                bytes.push_byte(10)
+                bytes.push_bytes(extra.view_of())
+                .Pem { bytes }
+            },
+            .Der { certs, ca_only, denied } => {
+                certs.push(move cert)
+                .Der { certs, ca_only, denied }
+            },
+        }
+    }
+}
+
 priv fn local_socket(socket: u64) -> bool needs { Native } {
     let addr: [u8; 128] = [0; 128]
     let size: [i32; 1] = [128]
