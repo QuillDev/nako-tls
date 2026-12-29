@@ -85,6 +85,9 @@ pub fn main() -> u8 {
         if args.len() < 3 { return 2 }
         let count = if args.len() > 3 { std.num.parse_u64(args[3]) ?? 1 } else { 1 }
         if args[0].is_empty() { return provide { http.tls.Live } { run(args[1], args[2], count) } }
+        if args[1] == "extra" {
+            return provide { nako_tls.ExtraTestRoot(args[0]), http.tls.Live, nako_tls.Loopback } { run("get", args[2], count) }
+        }
         provide { nako_tls.TestRoots(args[0]) } { provide { http.tls.Live } { provide { nako_tls.Loopback } { run(args[1], args[2], count) } } }
     }
 }

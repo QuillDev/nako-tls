@@ -158,6 +158,7 @@ def inside():
     case("test authority missing", "failed to load system trust roots", "get", "https://localhost:9001/", ca="missing.crt")
     # A stand-in for getpeername says the server is 10.9.9.1.
     case("test authority away from this machine", "only for loopback connections", "get", "https://localhost:9001/", env={"LD_PRELOAD": "/w/away.so"})
+    case("extra authority away from this machine", "only for loopback connections", "extra", "https://localhost:9001/", env={"LD_PRELOAD": "/w/away.so"})
     case("SSL_CERT_FILE and SSL_CERT_DIR", unknown, "get", "https://localhost:9005/", env={"SSL_CERT_FILE": "/w/other.crt", "SSL_CERT_DIR": "/w/hashed"})
     case("OPENSSL_CONF", "OK 200 5", "get", "https://localhost:9001/", env={"OPENSSL_CONF": "/w/openssl.cnf"})
 
@@ -185,7 +186,15 @@ def inside_roots(want):
     r = subprocess.run(["/app", "", "get", "https://localhost:9001/"], capture_output=True, text=True)
     ok = want in r.stdout
     print(f"{'pass' if ok else 'FAIL'}  system list: {r.stdout.strip()[:200]}", flush=True)
-    return [] if ok else ["system list"]
+    failed = [] if ok else ["system list"]
+    if want.startswith("OK"):
+        serve(9005, "unknown")
+        for port, label in [(9001, "system"), (9005, "extra")]:
+            r = subprocess.run(["/app", "other.crt", "extra", f"https://localhost:{port}/"], capture_output=True, text=True)
+            ok = r.stdout.startswith(want)
+            print(f"{'pass' if ok else 'FAIL'}  {label} CA with extra trust: {r.stdout.strip()[:200]}", flush=True)
+            if not ok: failed.append(f"{label} CA with extra trust")
+    return failed
 
 
 # Setup
@@ -240,7 +249,7 @@ def build(w, name, edits=()):
 
 # What each break should make fail. Certificates are checked in Blood's own package, which the cases above cover.
 BREAKS = {
-    "test authority anywhere": (["test authority away from this machine"], [("loopback.blood", " && local_socket(fd) { return }", " { return }")]),
+    "test authority anywhere": (["test authority away from this machine", "extra authority away from this machine"], [("loopback.blood", " && local_socket(fd) { return }", " { return }")]),
     "stop ignored": (["https stopped while connecting", "wss stopped while connecting"], [("dial.blood", "while !std.tasks.scope_cancelled() {", "while !false {")]),
 }
 
