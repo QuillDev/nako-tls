@@ -1,0 +1,7 @@
+/// The one system call Blood's sockets don't offer.
+namespace nako_tls
+
+pub shareable extern service Native {
+    @target(os: "windows") priv fn win_peer(socket: u64, @ptr mut address: [u8], @ptr mut size: [i32]) -> i32 = "getpeername";
+    priv fn peer(fd: i32, @ptr mut address: [u8], @ptr mut size: [i32]) -> i32 = "getpeername";
+}
