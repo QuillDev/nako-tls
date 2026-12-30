@@ -1,8 +1,8 @@
 # Nako TLS
 
-`nako_tls` is a Blood 0.0.24 client for HTTPS and secure WebSockets. It also verifies minisign signatures and their trusted comments with `signed_note`.
+`nako_tls` is a Blood 0.0.27 client for HTTPS and secure WebSockets. It also verifies minisign signatures and their trusted comments with `signed_note`.
 
-Add this repository as a workspace member, copy the grants from `workspace.blood` and use the dependencies in `tls_check/package.blood` as a guide. Provide `http.tls.Live` around network calls. Blood's TLS supports TLS 1.3 only and checks certificates against system roots. Blood's TLS and crypto are unaudited.
+Add this repository as a workspace member, copy the grants from `workspace.blood` and use the dependencies in `tls_check/package.blood` as a guide. Provide `tls.Unaudited` once at the root, before `http.tls.Live`. Keep both layers alive for the lifetime of the connections. `Link` callers need both `http.Tls` and `tls.Tls`. Blood's TLS supports TLS 1.3 only and checks certificates against system roots. Blood's TLS and crypto are unaudited.
 
 ```sh
 blood pkg fetch
