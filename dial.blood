@@ -69,11 +69,10 @@ pub fn open(request: http.ClientRequest, config: http.StreamConfig) -> http.Http
 
 /// Starts TLS on `fd`, and closes it if that fails.
 pub fn secured(move fd: std.os.Fd, host: str, timeout_ms: u64) -> http.TlsStream needs { std.sys.Net, http.Tls } fails { http.ClientError } {
-    let raw = std.os.into_raw(move fd)
-    let opened = try http.Tls.connect(raw.to_u64(), http.TlsConnectConfig { server_name: host.clone(), alpn_h2: false, timeout_ms })
+    let opened = http.Tls.connect(move fd, http.TlsConnectConfig { server_name: host.clone(), alpn_h2: false, timeout_ms })
     match move opened {
         .Ok(o) => { let http.TlsOpened { stream, .. } = move o; stream },
-        .Err(e) => { std.sys.Net.close(std.os.from_raw(raw)) ?? (); fail e.clone() },
+        .Err(e) => { let http.TlsConnectError { fd: left, error } = move e; std.sys.Net.close(move left) ?? (); fail error },
     }
 }
 
