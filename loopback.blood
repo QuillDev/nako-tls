@@ -51,27 +51,23 @@ priv fn refuse(detail: str) -> http.ClientError {
     http.ClientError.Request { method: http.Method.Get, url: "", kind: http.RequestError.Tls { kind: .UnknownCa, detail: detail.clone() } }
 }
 
-priv fn require_local(fd: u64) needs { Native } fails { http.ClientError } {
+priv fn require_local(fd: std.os.Fd) needs { Native } fails { http.ClientError } {
     if !(std.os.target() is .Windows) {
-        if fd <= std.i32.MAX.to_u64() && local_socket(fd) { return }
-    } else if fd <= std.i32.MAX.to_u64() {
-        let sock = std.os.from_raw(fd.to_i32())
-        let ok = std.os.with_win32_socket(sock.borrow(), { socket => local_socket(socket) }) ?? false
-        let _ = std.os.into_raw(move sock)
-        if ok { return }
-    }
+        let raw = fd.borrow().raw_fd()
+        if raw >= 0 && local_socket(raw.to_u64()) { return }
+    } else if std.os.with_win32_socket(fd.borrow(), { socket => local_socket(socket) }) ?? false { return }
     fail refuse("test certificates are only for loopback connections")
 }
 
 /// Check the connected socket before either handshake entry point, not the name the caller supplied.
 pub layer Loopback: http.Tls needs { Native, http.Tls } {
-    fn connect(fd: u64, config: http.TlsConnectConfig) -> http.TlsOpened fails { http.ClientError } {
-        require_local(fd)?
-        http.Tls.connect(fd, config)?
+    fn connect(move fd: std.os.Fd, config: http.TlsConnectConfig) -> Result<http.TlsOpened, http.TlsConnectError> {
+        if (try require_local(fd)) is .Err(error) { return .Err(http.TlsConnectError { fd, error }) }
+        http.Tls.connect(move fd, config)
     }
-    fn connect_start(fd: u64, config: http.TlsConnectConfig) -> http.TlsStream fails { http.ClientError } {
-        require_local(fd)?
-        http.Tls.connect_start(fd, config)?
+    fn connect_start(move fd: std.os.Fd, config: http.TlsConnectConfig) -> Result<http.TlsStream, http.TlsConnectError> {
+        if (try require_local(fd)) is .Err(error) { return .Err(http.TlsConnectError { fd, error }) }
+        http.Tls.connect_start(move fd, config)
     }
     fn handshake_within(s: http.TlsStream, timeout_ns: Option<u64>) -> Option<http.TlsAlpn> fails { http.ClientError } { http.Tls.handshake_within(s, timeout_ns)? }
     fn read_within(s: http.TlsStream, max_bytes: u64, timeout_ns: Option<u64>) -> Option<Vec<u8>> fails { http.ClientError } { http.Tls.read_within(s, max_bytes, timeout_ns)? }
